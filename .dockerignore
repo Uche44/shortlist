@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+private/
+designs/
+.git/
+.venv/
+__pycache__/
+node_modules/
+.next/

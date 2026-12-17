@@ -1,0 +1,1 @@
+Hey Mira, saw your talk on idempotent APIs. The bit about retry keys was exactly the problem we hit at work. Would love to hear how you rolled it out. No pressure if you're busy.

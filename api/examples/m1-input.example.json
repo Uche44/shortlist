@@ -1,0 +1,9 @@
+{
+  "cv": "cv.md",
+  "writing_samples": ["sample-1.txt", "sample-2.txt"],
+  "goal": "job",
+  "goal_details": "Looking for a senior or staff backend role at a fintech, remote or in Lagos.",
+  "search_description": "engineering managers at fintech companies in Lagos",
+  "never_mention": ["my current employer"],
+  "people": 5
+}

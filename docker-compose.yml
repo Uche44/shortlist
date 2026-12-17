@@ -1,0 +1,20 @@
+# Milestone 1: only the `api` image exists so far. The API server, worker,
+# web and a local mongo service are added in later milestones.
+services:
+  api:
+    build:
+      context: ./api
+      target: base
+      args:
+        UID: ${UID:-1000}
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./private:/app/private
+
+  test:
+    build:
+      context: ./api
+      target: test
+    profiles: ["test"]
