@@ -34,6 +34,7 @@ class Input(BaseModel):
     goal: str = "job"
     goal_details: str
     search_description: str
+    your_name: str = ""  # used only for the sign-off, added by us, not by the model
     never_mention: list[str] = []
     people: int = 5
 
@@ -69,8 +70,10 @@ async def find_people(inp: Input) -> list[dict[str, Any]]:
 # --- output ---------------------------------------------------------------
 
 
-def render_email(label: str, w: Written, facts: dict[str, Fact]) -> list[str]:
+def render_email(label: str, w: Written, facts: dict[str, Fact], your_name: str = "") -> list[str]:
     lines = [f"### Email {label}", ""]
+    if w.draft is None and w.ai_error:
+        return lines + ["**Couldn't be written: the AI call failed.** The error is in key.json.", ""]
     if w.draft is None:
         lines += ["**Didn't pass the checks after a retry.** Problems:", ""]
         lines += [f"- {p}" for p in w.problems] + [""]
@@ -78,7 +81,8 @@ def render_email(label: str, w: Written, facts: dict[str, Fact]) -> list[str]:
     d = w.draft
     if not d.connection_found:
         lines += [f"> **No real connection found.** {d.connection_note}", ""]
-    lines += [f"**Subject:** {d.subject}", "", d.body, "", "**Sources**", ""]
+    sign_off = "Thanks,  \n" + your_name if your_name else "Thanks,"
+    lines += [f"**Subject:** {d.subject}", "", d.body, "", sign_off, "", "**Sources**", ""]
     for c in d.claims:
         f = facts[c.fact_id]
         who = "about you" if f.about == "user" else "about them"
@@ -176,7 +180,7 @@ async def main() -> None:
         facts_by_id = {f.id: f for f in user_facts + p_facts}
         entry: dict[str, Any] = {"person": i, "name": name}
         for label, which in zip("AB", order):
-            md += render_email(label, results[which], facts_by_id)
+            md += render_email(label, results[which], facts_by_id, inp.your_name)
             cfg = writers[which]
             entry[label] = {
                 "provider": cfg.provider,
@@ -184,6 +188,7 @@ async def main() -> None:
                 "model_served": results[which].model_served,
                 "passed_checks": results[which].draft is not None,
                 "attempts": results[which].attempts,
+                "problems": results[which].problems,
             }
         key["people"].append(entry)
 

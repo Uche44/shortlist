@@ -1,5 +1,8 @@
-# Milestone 1: only the `api` image exists so far. The API server, worker,
-# web and a local mongo service are added in later milestones.
+# Local:      docker compose --profile local up --build
+# Production: set MONGODB_URI to Atlas and run without the "local" profile.
+# Tests:      docker compose run --rm test
+#
+# The worker (milestone 4) and web (milestone 3) services come later.
 services:
   api:
     build:
@@ -10,11 +13,30 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./private:/app/private
+
+  mongo:
+    image: mongo:8.2.3
+    profiles: ["local", "test"]
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "127.0.0.1:27017:27017"
 
   test:
     build:
       context: ./api
       target: test
     profiles: ["test"]
+    environment:
+      TEST_MONGODB_URI: mongodb://mongo:27017
+    depends_on:
+      - mongo
+
+volumes:
+  mongo-data:

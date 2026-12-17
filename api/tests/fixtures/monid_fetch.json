@@ -1,0 +1,54 @@
+{
+  "runId": "invented-runId",
+  "provider": "tinyfish",
+  "endpoint": "/free/fetch",
+  "tenantId": "invented-tenantId",
+  "status": "COMPLETED",
+  "outputSizeBytes": 7,
+  "providerResponse": {
+    "httpStatus": 200
+  },
+  "price": {
+    "type": "PER_RESULT",
+    "amount": {
+      "value": 0,
+      "currency": "USD"
+    }
+  },
+  "billing": {
+    "reportedCost": {
+      "currency": "USD",
+      "value": 0,
+      "unit": "MICRO_DOLLAR"
+    }
+  },
+  "resultCount": 7,
+  "billedUnits": 7,
+  "createdAt": "2026-12-17T12:00:00Z",
+  "completedAt": "2026-12-17T12:00:00Z",
+  "hints": {
+    "retrieve the response later": "invented hint",
+    "this page timed out, was unreachable or came back empty": "invented hint",
+    "extract a whole website, not just these URLs": "invented hint",
+    "find URLs worth fetching": "invented hint",
+    "use the regular endpoint": "invented hint",
+    "this page is blocked by anti-bot protection": "invented hint"
+  },
+  "output": {
+    "results": [
+      {
+        "url": "https://example.com/",
+        "final_url": "https://example.com/",
+        "title": "Head of Engineering",
+        "description": null,
+        "language": "en",
+        "text": "# Example Domain\n\nInvented page text.",
+        "author": null,
+        "published_date": null,
+        "latency_ms": 7,
+        "format": "markdown"
+      }
+    ],
+    "errors": []
+  }
+}

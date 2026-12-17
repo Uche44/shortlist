@@ -55,7 +55,8 @@ async def main() -> None:
             info = await client.inspect(provider, endpoint)
             save("inspect" + endpoint.replace("/", "_"), info)
             print(f"\n/inspect {provider} {endpoint}\n  price: {info.get('price')!r}")
-            print("  inputSchema:", json.dumps(info.get("inputSchema"))[:600])
+            print("  limits:", (info.get("offer") or {}).get("limits"))
+            print("  input:", json.dumps((info.get("input") or {}).get("body", {}).get("properties", {}))[:400])
 
         calls: list[tuple[str, tuple[str, str], dict[str, Any]]] = [
             ("search-by-description", monid.SEARCH_BY_DESCRIPTION, {"description": args.description, "limit": 2}),
@@ -64,7 +65,11 @@ async def main() -> None:
         ]
         linkedin_url = None
         for name, (provider, endpoint), body in calls:
-            result = await client.run(provider, endpoint, body)
+            try:
+                result = await client.run(provider, endpoint, body)
+            except monid.MonidError as exc:
+                print(f"\n{name}: error: {exc}")
+                continue
             save("run_" + name, result.raw or {"outcome": result.outcome})
             print(f"\n{name}: {result.outcome} (provider HTTP {result.provider_status})")
             print("  shape:", json.dumps(shape(result.raw))[:1500])
@@ -76,7 +81,11 @@ async def main() -> None:
             print("\nNo LinkedIn URL in the search result, so skipping the enrich calls. Check run_linkedin-search.json.")
             return
         for name, endpoint in (("linkedin-enrich", monid.LINKEDIN_ENRICH), ("work-email", monid.WORK_EMAIL)):
-            result = await client.run(*endpoint, {"url": linkedin_url})
+            try:
+                result = await client.run(*endpoint, {"url": linkedin_url})
+            except monid.MonidError as exc:
+                print(f"\n{name}: error: {exc}")
+                continue
             save("run_" + name, result.raw or {"outcome": result.outcome})
             print(f"\n{name}: {result.outcome} (provider HTTP {result.provider_status})")
             print("  shape:", json.dumps(shape(result.raw))[:1500])

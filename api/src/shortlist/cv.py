@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 from pathlib import Path
 
@@ -23,22 +24,27 @@ _PO_BOX = re.compile(r"\bP\.?\s?O\.?\s+Box\s+\d+[^\n]*", re.IGNORECASE)
 
 
 def read_text(path: Path) -> str:
-    suffix = path.suffix.lower()
+    return read_bytes(path.name, path.read_bytes())
+
+
+def read_bytes(name: str, data: bytes) -> str:
+    """Read a CV from memory. Nothing is written to disk."""
+    suffix = Path(name).suffix.lower()
     if suffix == ".pdf":
         from pypdf import PdfReader
 
-        return "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+        return "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages)
     if suffix == ".docx":
         import docx
 
-        document = docx.Document(str(path))
+        document = docx.Document(io.BytesIO(data))
         parts = [p.text for p in document.paragraphs]
         for table in document.tables:
             for row in table.rows:
                 parts.append(" | ".join(cell.text for cell in row.cells))
         return "\n".join(parts)
     if suffix in (".txt", ".md"):
-        return path.read_text(encoding="utf-8")
+        return data.decode("utf-8", errors="replace")
     raise ValueError(f"Unsupported CV format: {suffix} (use .pdf, .docx, .txt or .md)")
 
 

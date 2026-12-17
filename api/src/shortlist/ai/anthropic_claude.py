@@ -37,7 +37,7 @@ async def complete_json(cfg: AIConfig, system: str, user: str, schema: type[Base
     except anthropic.AuthenticationError:
         raise AIError("Anthropic rejected the API key") from None
     except anthropic.APIStatusError as exc:
-        raise AIError(f"Anthropic returned HTTP {exc.status_code}") from None
+        raise AIError(f"Anthropic returned HTTP {exc.status_code}: {_api_message(exc)}") from None
     finally:
         await client.close()
 
@@ -49,3 +49,9 @@ async def complete_json(cfg: AIConfig, system: str, user: str, schema: type[Base
     if not text:
         raise AIError("Claude returned no text")
     return text, response.model
+
+
+def _api_message(exc: anthropic.APIStatusError) -> str:
+    body = exc.body if isinstance(exc.body, dict) else {}
+    error = body.get("error") if isinstance(body.get("error"), dict) else {}
+    return str(error.get("message", ""))[:300]

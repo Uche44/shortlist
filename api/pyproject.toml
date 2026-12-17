@@ -5,10 +5,16 @@ description = "Shortlist API, worker and milestone 1 script"
 requires-python = ">=3.13"
 dependencies = [
     "anthropic>=0.80",
+    "cryptography>=44",
+    "fastapi>=0.115",
     "httpx>=0.28",
     "pydantic>=2.10",
+    "pyjwt[crypto]>=2.10",
+    "pymongo>=4.13",
     "pypdf>=5.0",
     "python-docx>=1.1",
+    "python-multipart>=0.0.20",
+    "uvicorn>=0.32",
 ]
 
 [dependency-groups]

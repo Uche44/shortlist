@@ -1,7 +1,7 @@
 """Monid REST client. Only the free endpoints in ALLOWED can ever be called.
 
-The exact response shape of /run and /runs/{id} is not confirmed yet: run
-`python -m shortlist.m1.probe` and adjust `_parse_run` to the live responses.
+Response shapes were confirmed with live calls on 2026-12-17; invented copies
+are in tests/fixtures/. Re-run `python -m shortlist.m1.probe` to check again.
 """
 
 from __future__ import annotations
@@ -15,7 +15,9 @@ from typing import Any
 import httpx
 
 BASE_URL = "https://api.monid.ai/v1"
-TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+# /run can answer synchronously after a long lookup: search-by-description and
+# people/enrich take 55-85 s at p95 (from /inspect metrics, 2026-12-17).
+TIMEOUT = httpx.Timeout(150.0, connect=10.0)
 
 SEARCH_BY_DESCRIPTION = ("sft", "/free/people/search-by-description")
 LINKEDIN_SEARCH = ("sft", "/free/linkedin/search")
@@ -35,6 +37,10 @@ class MonidError(Exception):
 
 
 class NotAllowed(MonidError):
+    pass
+
+
+class KeyRejected(MonidError):
     pass
 
 
@@ -88,6 +94,8 @@ class MonidClient:
     async def inspect(self, provider: str, endpoint: str) -> dict[str, Any]:
         check_allowed(provider, endpoint)
         resp = await self._post("/inspect", {"provider": provider, "endpoint": endpoint})
+        if resp.status_code in (401, 403):
+            raise KeyRejected("Monid rejected the key")
         if resp.status_code != 200:
             raise MonidError(f"Monid /inspect returned HTTP {resp.status_code}")
         return resp.json()
@@ -97,6 +105,9 @@ class MonidClient:
         resp = await self._post("/run", {"provider": provider, "endpoint": endpoint, "input": {"body": body}})
         if resp.status_code == 429:
             return RunResult(Outcome.RATE_LIMITED, provider_status=429)
+        if resp.status_code >= 500:
+            # e.g. people/enrich answers 503 when busy; Monid says retry a minute later
+            return RunResult(Outcome.FAILED, provider_status=resp.status_code)
         if resp.status_code not in (200, 202):
             raise MonidError(f"Monid /run returned HTTP {resp.status_code}")
         data = resp.json()

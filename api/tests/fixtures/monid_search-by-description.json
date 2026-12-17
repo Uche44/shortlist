@@ -1,0 +1,50 @@
+{
+  "runId": "invented-runId",
+  "provider": "sft",
+  "endpoint": "/free/people/search-by-description",
+  "tenantId": "invented-tenantId",
+  "status": "COMPLETED",
+  "outputSizeBytes": 7,
+  "providerResponse": {
+    "httpStatus": 200
+  },
+  "price": {
+    "type": "PER_CALL",
+    "amount": {
+      "value": 0,
+      "currency": "USD"
+    }
+  },
+  "billing": {
+    "reportedCost": {
+      "currency": "USD",
+      "value": 0,
+      "unit": "MICRO_DOLLAR"
+    }
+  },
+  "resultCount": 7,
+  "billedUnits": 7,
+  "createdAt": "2026-12-17T12:00:00Z",
+  "completedAt": "2026-12-17T12:00:00Z",
+  "hints": {
+    "retrieve the response later": "invented hint"
+  },
+  "output": {
+    "people": [
+      {
+        "name": "Invented Person",
+        "title": "Head of Engineering",
+        "company": "Examplepay",
+        "location": "Lagos, Nigeria",
+        "linkedinUrl": "https://www.linkedin.com/in/invented-person-1"
+      },
+      {
+        "name": "Invented Person",
+        "title": "Head of Engineering",
+        "company": "Examplepay",
+        "location": "Lagos, Nigeria",
+        "linkedinUrl": "https://www.linkedin.com/in/invented-person-2"
+      }
+    ]
+  }
+}

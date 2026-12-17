@@ -18,8 +18,8 @@ def brief(**kw):
 
 def good_draft(**changes):
     body = (
-        "Hi Bola, I saw you're Head of Payments at Paystream and care about reliable payouts. "
-        "At Kudipay I cut failed transfers from 2.1% to 0.4%. Would you be open to a short chat? "
+        "Hi Bola, I'm a backend engineer, and at Kudipay I cut failed transfers from 2.1% to 0.4%. "
+        "As Head of Payments at Paystream you care about reliable payouts too. Would you be open to a short chat? "
         "Are you hiring backend engineers this year?"
     )
     d = dict(
@@ -75,6 +75,55 @@ def test_never_mention():
     assert any("never-mention" in p for p in check(good_draft(), brief(never=["Kudipay"])))
 
 
+def test_third_person_opening_is_rejected():
+    # The real failure: the email opened by describing the recipient, not the sender.
+    body = (
+        "Hey Bola,\n\nBola Invented is Head of Payments at Paystream. "
+        "At Kudipay I cut failed transfers from 2.1% to 0.4%. Would you be open to a short chat?"
+    )
+    problems = check(good_draft(body=body), brief())
+    assert any("first person" in p for p in problems)
+    assert any("'Bola'" in p for p in problems)
+
+
+def test_greeting_on_its_own_line_then_first_person_passes():
+    body = (
+        "Hi Bola,\n\nI'm a backend engineer; at Kudipay I cut failed transfers from 2.1% to 0.4%. "
+        "As Head of Payments at Paystream you care about reliable payouts too. Would you be open to a short chat?"
+    )
+    assert check(good_draft(body=body), brief()) == []
+
+
+def test_name_used_after_greeting_is_rejected():
+    body = good_draft().body + " Thanks, Bola."
+    assert any("'Bola'" in p for p in check(good_draft(body=body), brief()))
+
+
+def test_name_that_is_a_word_at_sentence_start_is_fine():
+    b = Brief("job", "", USER, "Will Invented", PERSON, [], [])
+    body = good_draft().body.replace("Would you be open", "Will you be open")
+    assert not any("after the greeting" in p for p in check(good_draft(body=body), b))
+
+
+def test_opening_about_them_not_the_sender_is_rejected():
+    # Passes the first-person check, but says nothing about the sender first.
+    body = (
+        "Hi Bola,\n\nI noticed you're Head of Payments at Paystream. "
+        "At Kudipay I cut failed transfers from 2.1% to 0.4%. Would you be open to a short chat?"
+    )
+    assert any("who the user is" in p for p in check(good_draft(body=body), brief()))
+
+
+def test_missing_greeting_is_rejected():
+    body = good_draft().body.replace("Hi Bola, ", "")
+    assert any("greeting" in p for p in check(good_draft(body=body), brief()))
+
+
+def test_placeholder_is_rejected():
+    body = good_draft().body + "\n\nThanks,\n[Your Name]"
+    assert any("placeholder" in p for p in check(good_draft(body=body), brief()))
+
+
 @pytest.mark.anyio
 async def test_retries_once_then_gives_up(monkeypatch):
     calls = []
@@ -103,3 +152,31 @@ def test_person_data_goes_in_data_blocks():
     prompt = emails._prompt(brief(), None)
     assert '<data source="linkedin-profile-facts">' in prompt
     assert "reliable payouts" in prompt.split('<data source="linkedin-profile-facts">')[1]
+
+
+@pytest.mark.anyio
+async def test_ai_errors_are_not_fed_back_as_check_failures(monkeypatch):
+    prompts = []
+
+    async def failing(cfg, system, user, schema):
+        prompts.append(user)
+        raise ai.AIError("Groq rate limit reached")
+
+    monkeypatch.setattr(ai, "generate", failing)
+    w = await emails.write(ai.AIConfig("groq", "m", "k"), brief())
+    assert w.draft is None and w.ai_error and "Groq" in w.problems[0]
+    assert "failed these checks" not in prompts[1]
+
+
+def test_blind_file_never_names_the_provider():
+    from shortlist.m1.run import render_email
+
+    w = emails.Written(None, ["Anthropic returned HTTP 400: credit balance is too low"], None, 2, ai_error=True)
+    text = "\n".join(render_email("A", w, {}))
+    assert "Anthropic" not in text and "400" not in text and "key.json" in text
+
+
+def test_claim_matches_across_dash_styles():
+    body = good_draft().body.replace("backend engineer", "back\u2011end engineer")
+    d = good_draft(body=body, claims=good_draft().claims + [Claim(text="back-end engineer", fact_id="u1")])
+    assert not any("word for word" in p for p in check(d, brief()))

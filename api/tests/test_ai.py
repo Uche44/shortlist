@@ -79,3 +79,47 @@ async def test_groq_error_has_no_key(monkeypatch):
     with pytest.raises(ai.AIError) as exc:
         await groq.complete_json(cfg, "s", "u", Outer, transport=httpx.MockTransport(handler))
     assert "gsk_secret" not in str(exc.value)
+
+
+GROQ_429 = {"error": {"message": "Rate limit reached for model `openai/gpt-oss-120b` in organization `org_secret123` "
+                      "service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6877, Requested 2565. "
+                      "Please try again in 0.01s. Need more tokens? Upgrade to Dev Tier today at https://x"}}
+
+
+def _ok_response():
+    content = json.dumps({"items": [], "note": "ok"})
+    return httpx.Response(200, json={"choices": [{"message": {"content": content}, "finish_reason": "stop"}]})
+
+
+@pytest.mark.anyio
+async def test_groq_waits_and_retries_per_minute_limit():
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(429, json=GROQ_429) if len(calls) < 3 else _ok_response()
+
+    cfg = ai.AIConfig("groq", "openai/gpt-oss-120b", "gsk_secret")
+    raw, _ = await groq.complete_json(cfg, "s", "u", Outer, transport=httpx.MockTransport(handler))
+    assert len(calls) == 3 and json.loads(raw)["note"] == "ok"
+
+
+@pytest.mark.anyio
+async def test_groq_does_not_wait_for_a_daily_limit():
+    calls = []
+    daily = {"error": {"message": "Rate limit reached on tokens per day (TPD). Please try again in 12m30s."}}
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(429, json=daily)
+
+    cfg = ai.AIConfig("groq", "openai/gpt-oss-120b", "gsk_secret")
+    with pytest.raises(ai.AIError, match="rate limit"):
+        await groq.complete_json(cfg, "s", "u", Outer, transport=httpx.MockTransport(handler))
+    assert len(calls) == 1
+
+
+def test_groq_error_drops_org_id_and_upsell():
+    message = groq._error_message(httpx.Response(429, json=GROQ_429))
+    assert "org_secret123" not in message and "Need more tokens" not in message
+    assert groq._retry_after(httpx.Response(429, json=GROQ_429)) == pytest.approx(0.01)

@@ -25,7 +25,7 @@ def test_person_facts_from_profile():
     profile = {"person": {"name": "Invented Person", "title": "CTO", "company": "Acme", "skills": ["Go", "Rust"],
                           "experience": [{"title": "CTO", "company": "Acme", "companyUrl": "https://x"}]}}
     out = facts.person_facts(profile)
-    assert out[0].text == "Invented Person is CTO at Acme"
+    assert out[0].text == "Current role: CTO at Acme"
     assert all(f.id.startswith("p") for f in out)
     assert not any("https://x" in f.text for f in out)
 

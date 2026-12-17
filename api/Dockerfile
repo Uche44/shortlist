@@ -11,7 +11,8 @@ ENV PATH=/opt/venv/bin:$PATH
 ARG UID=1000
 RUN useradd --uid ${UID} --create-home app && mkdir -p /app/private && chown app /app/private
 USER app
-CMD ["python", "-m", "shortlist.m1.run", "--help"]
+EXPOSE 8000
+CMD ["uvicorn", "shortlist.server:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
 
 # Tests: same image plus dev dependencies.
 FROM base AS test

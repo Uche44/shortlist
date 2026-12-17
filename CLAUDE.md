@@ -34,10 +34,11 @@ Layout: `web/` for Next.js, `api/` for FastAPI and the worker (same Python packa
 - `docker-compose.yml` at the root runs `api`, `worker` and `web`. For local work it also runs a `mongo` container; in production `MONGODB_URI` points at Atlas and the `mongo` service isn't used (put it behind a compose profile).
 - Secrets come from `.env` via `env_file` at run time. Never `COPY` a `.env` into an image or pass secrets as build args. `.dockerignore` keeps `.env*`, `private/`, `designs/`, `.venv/`, `node_modules/` and `.next/` out of the build context.
 - Containers run as a non-root user. Pin base image versions.
+- Local app: `docker compose --profile local up --build` (API on `127.0.0.1:${API_PORT:-8000}`, Mongo on 27017). The API image's default command is `uvicorn shortlist.server:app`.
 - Milestone 1 runs as `docker compose run --rm api python -m shortlist.m1.probe` (once, to check Monid's real responses) and `docker compose run --rm api python -m shortlist.m1.run`. Tests: `docker compose run --rm test`.
 - Each milestone adds or updates its own Docker files; don't write Dockerfiles for code that doesn't exist yet.
 
-Env vars: `MONGODB_URI`, `KEY_ENCRYPTION_SECRET`, `AI_PROVIDER` (default `groq`), `AI_MODEL_FAST` (facts, scores) and `AI_MODEL_WRITER` (emails), both defaulting to `openai/gpt-oss-120b`, `GROQ_API_KEY`, `AI_DAILY_CAP_PER_USER`, and the Clerk keys. `MONID_API_KEY` is used only by the milestone 1 script; in the app, each user's own key is used. `ANTHROPIC_API_KEY` and `COMPARE_CLAUDE_MODEL` (default `claude-opus-5-5`) are used only by the milestone 1 comparison.
+Env vars: `MONGODB_URI`, `KEY_ENCRYPTION_SECRET`, `AI_PROVIDER` (default `groq`), `AI_MODEL_FAST` (facts, scores) and `AI_MODEL_WRITER` (emails), both defaulting to `openai/gpt-oss-120b`, `GROQ_API_KEY`, `AI_DAILY_CAP_PER_USER`, `MONGODB_DB`, `CLERK_ISSUER` (the Clerk Frontend API URL; the JWKS comes from `<issuer>/.well-known/jwks.json`) and `CLERK_AUTHORIZED_PARTIES` (comma-separated web origins, also used for CORS). The API checks these at startup and refuses to start without them. `API_PORT` changes the host port (default 8000). `MONID_API_KEY` is used only by the milestone 1 script; in the app, each user's own key is used. `ANTHROPIC_API_KEY` and `COMPARE_CLAUDE_MODEL` (default `claude-opus-5-5`) are used only by the milestone 1 comparison.
 
 ### AI calls
 
@@ -90,9 +91,25 @@ Docs: https://docs.monid.ai. Base URL `https://api.monid.ai/v1`. Header: `Author
 
 The people endpoints allow 30 calls a day each.
 
-Expected output, taken from a public example project and **not yet confirmed with a live call**: searches return `{"people": [{name, title, company, location, headline, linkedinUrl}]}`; profiles return `{"person": {name, headline, title, company, location, bio, experience[], education[], skills[], linkedinUrl}}`.
+### Confirmed with live calls (2026-12-17)
 
-**Before writing any models, call `/inspect` on each endpoint, then make one real call to each and save the response (with personal details replaced) as a test fixture.** Believe the live response over this file. Also confirm the price is 0, the limit for `/free/fetch`, and when the daily limit resets.
+Before relying on any endpoint not listed here, call `/inspect` and make one real call first, and believe the live response over this file. Invented copies of the real responses are in `api/tests/fixtures/`. Re-check with `python -m shortlist.m1.probe`.
+
+- Price is 0 on all five endpoints.
+- `/inspect` returns the input schema at `input.body`, not `inputSchema`, plus `offer.limits` and `metrics.runTimeMs`.
+- `/run` answers `200` with the whole run once it's finished, even for slow endpoints, so the HTTP read timeout must be long (150 s). The run has `runId`, `status`, `providerResponse.httpStatus` and `output`.
+- `/run` itself can answer `503` (seen on `/free/people/enrich`). Treat it as failed and retry a minute later.
+- Searches: `output.people[]` with `name, title, company, location, linkedinUrl` (`linkedin/search` adds `headline`). `linkedinUrl` can be null.
+- Profile: the fields are at the top level of `output`, not under `person`: `name, headline, title, company, location, linkedinUrl, bio, followers, avatarUrl, experience[{title, company, startDate, endDate}], education[{school, degree}], skills[]`. `endDate: null` means current. 404 means private, deleted or not found.
+- Work email: 404 (nothing found) still counts toward the daily limit.
+- Fetch: `output.results[{url, final_url, title, text, ...}]` and `output.errors[]`. A failed URL shows up in `errors[]` next to HTTP 200, and a result can be a bot-check page, so check `title` and `final_url`. Private IPs and localhost are rejected.
+- Limits (per Monid workspace):
+  - `search-by-description` and `people/enrich`: 3 a minute and 30 a day each.
+  - `linkedin/search` and `linkedin/enrich`: 30 a day each, plus 50 an hour and 200 a day shared with the other social tools.
+  - Every `sft` endpoint together: 300 a day.
+  - `/free/fetch`: 150 URLs a minute and 1,000 a day.
+- Typical time (p50 / p95): search-by-description 64 / 75 s, people/enrich 55 / 83 s, linkedin/search 9 / 17 s, linkedin/enrich 11 / 16 s, fetch 12 / 31 s.
+- **Not stated anywhere:** when the daily limit resets. Find out from Monid before building the "queued for tomorrow" logic.
 
 ## Data model (MongoDB)
 
@@ -106,6 +123,7 @@ Expected output, taken from a public example project and **not yet confirmed wit
 
 Notes:
 - The worker claims jobs with `find_one_and_update` and a `locked_until` lease, so a crash doesn't lose or duplicate work.
+- Daily usage is keyed by UTC date for now (`usage.usage_date`). That's a guess until Monid says when its limit resets.
 - Reserve a daily call with a single atomic update that only succeeds under 30. Don't read and then write. Our count can drift if the user also uses the key elsewhere, so treat a 429 from Monid as the truth.
 - Unique index on `(table_id, linkedin_url)` so the same person isn't added twice.
 
